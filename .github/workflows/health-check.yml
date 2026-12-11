@@ -59,6 +59,8 @@ jobs:
           check 'loadSaleInfo'
           check 'renderSaleBanner'
           check 'kanaForWeekday1Char'
+          # 検索向けtitle（document.titleをpageTitleで上書きしない）
+          check 'docTitle'
           echo "✅ All critical frontend features present"
       - name: Run health check
         run: node scripts/health-check.js

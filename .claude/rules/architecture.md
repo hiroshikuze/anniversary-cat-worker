@@ -502,6 +502,7 @@ JSON-LDはサイト全体で内容が変わらないため固定記述にし、�
 | 機能 | 詳細 |
 | --- | --- |
 | 多言語対応 | JP/かな/EN の3択切り替えボタン（`translations`オブジェクトで管理・`setLang(lang)`で切り替え・`?lang=kana`/`?lang=en`URLパラメーター対応） |
+| 検索向けtitle・description（2026-12追加） | Bing Webmaster Toolsの指摘（ルール114・118）対応。`<title>`は全角25〜30文字、`<meta name="description">`は100〜120文字程度（Bingの推奨は半角50〜60／150〜160文字だが日本語は全角のため半分程度が目安）。`og:*`・`twitter:*`も同じ文言に揃える。**画面の見出し（`pageTitle`・h1）とタブ／検索結果のtitle（`docTitle`・`applyLang()`が`document.title`へ設定）は別キーに分ける**（`pageTitle`をそのまま`document.title`に使うと、JS実行後に短い`にゃんバーサリー`へ上書きされ、JSを実行するBingのクローラーが短いtitleを見てしまう）。かなモードのtitleはruby HTMLを含められないため、プレーンテキストを使う |
 | かなモード（2026-05） | `?lang=kana`で全UIテキストにrubyふりがなを表示。UIテキスト43キーは`translations.kana`（kuroshiro生成済み）。動的コンテンツ（theme/description）はGeminiが`themeKana`/`descriptionKana`（ruby HTML）を返し、R2に保存・`/image/:id`レスポンスに含む。既存R2データ（`themeKana`なし）は日本語にフォールバック。SUZURI商品説明は日本語のみ（変更なし） |
 | 英語ページのテーマ表示（2026-05） | `?lang=en`時かつ`themeEn`/`descriptionEn`が存在する場合、テーマ名・説明文を英語で表示。取得できない場合は日本語にフォールバック。ギャラリーカードも同様（テーマ: `meta.themeEn`、日付: `May 3`形式） |
 | 日付バッジの「今日の記念日」ラベル（2026-05） | 日付バッジ（`#today-date`）の前に`#today-date-label`スパンを追加。`updateDateDisplay(date=null)`でdateがnullの場合（通常表示）は`今日の記念日`（EN: `Today's Anniversary`）を表示し、dateが指定された場合（共有ビュー）は空文字にして非表示にする。言語切り替え時も`updateDateDisplay()`の再呼び出しで連動する |

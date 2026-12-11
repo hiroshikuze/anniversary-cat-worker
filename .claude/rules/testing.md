@@ -232,6 +232,7 @@ PR #121のリグレッション（マージ競合で英語機能が黙って削�
 | `loadSaleInfo` | SUZURIセール表示 | `/sale-info`取得関数（削除されるとセールバナーが常に非表示になる） |
 | `renderSaleBanner` | SUZURIセール表示 | セールバナーの表示/文言組み立て関数 |
 | `kanaForWeekday1Char` | かなモード | セールバナー曜日ふりがなヘルパー（`formatDateKana()`の`weekdayKana`対応表を再利用） |
+| `docTitle` | 検索向けtitle | `document.title`用の翻訳キー（`pageTitle`で上書きすると、JS実行後のtitleが短い`にゃんバーサリー`に戻りBingの「titleが短すぎる」指摘が再発する） |
 
 ### 運用ルール
 
