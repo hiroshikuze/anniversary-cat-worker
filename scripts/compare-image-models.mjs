@@ -68,7 +68,7 @@ export const VARIANTS = {
 
 // 本番のプロンプト（worker/index.js _buildGeminiPrompt）にある、変種Bで差し替え・削除する文
 const FILL_FRAME_SENTENCE =
-  "Composition: fill the frame with the cat and scene elements, leaving only a small, even margin around the edges. Avoid large empty corners or a distant, isolated subject floating in excess white space — the illustration should feel full and immersive, not small or shrunken. ";
+  "Composition: fill the frame with the cat and scene elements, letting the scene's watercolor washes fade softly into a little plain white background near the edges, with no line, rule, or edge drawn there. Avoid large empty corners or a distant, isolated subject floating in excess white space — the illustration should feel full and immersive, not small or shrunken. ";
 const NO_BLANK_MARGIN_SENTENCE = "Do not leave large blank margins or empty corners around the subject. ";
 const SPOT_ILLUSTRATION_SENTENCE = "Composition: a spot illustration isolated on a pure white background. Do not draw a full scenery background. ";
 

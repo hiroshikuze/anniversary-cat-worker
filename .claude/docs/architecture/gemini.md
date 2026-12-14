@@ -340,15 +340,37 @@ Style: soft pastel colors, {getSeasonalStyleTone(today)}, gentle watercolor brus
 
 ```text
 Setting and surrounding atmosphere...: {visualHint}.
-Composition: fill the frame with the cat and scene elements, leaving only a small, even margin around the edges. Avoid large empty corners or a distant, isolated subject floating in excess white space — the illustration should feel full and immersive, not small or shrunken.
+Composition: fill the frame with the cat and scene elements, letting the scene's watercolor washes fade softly into a little plain white background near the edges, with no line, rule, or edge drawn there. Avoid large empty corners or a distant, isolated subject floating in excess white space — the illustration should feel full and immersive, not small or shrunken.
 Style: soft pastel colors, {getSeasonalStyleTone(today)}, gentle watercolor brushstrokes, white background, Japanese illustration style.
 ...
-Do not render the scene as if painted, printed, or mounted on a plate, dish, fan, tapestry, or any other physical object, and do not add a circular frame, border, or vignette around the subject. Do not leave large blank margins or empty corners around the subject.
+Do not render the scene as if painted, printed, or mounted on a plate, dish, fan, tapestry, shikishi board, greeting card, postcard, or any other physical object, and do not add a frame, border line, mat, or vignette of any shape (round, square, or rectangular) around the subject or along the edges of the image. Do not leave large blank margins or empty corners around the subject.
 ```
 
 - `_buildGeminiPrompt()`: `Setting`行の直後・`Style`行の直前に`Composition:`行を追加。末尾の否定指示（Bug#27の円形フレーム禁止文）に続けて「余白を残さない」念押しの否定指示を1文追加（Bug#27と同じ「構図指示＋念のための否定指示」の二段構え）
 - `_buildPollinationsPrompt()`: keyword列挙形式のため、`parts`配列の末尾（`"pastel colors, white background"`の後）に`"full frame composition, minimal empty space"`を追加。フルセンテンスではなくキーワードで同じ意図を伝える
 - **効果は未確定な部分あり**: ユーザーの手動テスト（無料版Gemini・象の日テーマ）では「完璧ではないが前より余白が減った」という結果。プロンプトのみでの完全解決は保証されない。2026-08時点でBot投稿（`bot/2026-08-26`）で再び余白過多が確認され、プロンプト指示だけでは不安定と判明した
+
+- **2026-12に文言を書き換えた（Bug#52）**: 上のコードブロックは書き換え後の文言。2026-08時点の`leaving only a small, even margin around the edges`は、下記「枠・台紙の禁止」で置き換えた
+
+### 枠・台紙の禁止（Bug#52・2026-12追加）
+
+**背景**: 2026-12-14のBot投稿（討ち入りの日）で、絵が白い台紙に載り、その外周に細い茶色の線が引かれた色紙のような画像になった。背景（寺の庭・雪）を描くこと自体は問題ない（ユーザー確認済み）。グッズ化の妨げになるのは外周の線と台紙だけ。
+
+**原因の見立て（未確定）**: (1)Composition行の`leaving only a small, even margin around the edges`と、Style行の`white background, Japanese illustration style`の組み合わせが、白い台紙と縁の線を持つ色紙・カードを連想させた。(2)Bug#27の禁止文が`a circular frame, border, or vignette`で、丸い枠だけを禁じているとも読めた。(3)12-01〜12-15の季節の色調が`golden yellow and brown tones`で、線の色（茶）と一致する（色の説明にはなるが、線が出た原因ではない）。A/Bの比較はしていないため断定しない。
+
+**対応**: 指示が重ならないよう、**新しい文は足さず、既存の2文を書き換えた**（文の数は変わらない）。
+
+| 箇所 | 書き換え前 | 書き換え後 |
+| --- | --- | --- |
+| Composition行の後半 | `leaving only a small, even margin around the edges.` | `letting the scene's watercolor washes fade softly into a little plain white background near the edges, with no line, rule, or edge drawn there.` |
+| Bug#27の禁止文（物の例） | `plate, dish, fan, tapestry, or any other physical object` | `plate, dish, fan, tapestry, shikishi board, greeting card, postcard, or any other physical object` |
+| Bug#27の禁止文（枠） | `do not add a circular frame, border, or vignette around the subject.` | `do not add a frame, border line, mat, or vignette of any shape (round, square, or rectangular) around the subject or along the edges of the image.` |
+| Pollinations（キーワード） | `full frame composition, minimal empty space` | `full frame composition, minimal empty space, borderless` |
+
+- Gemini（`generateContent`）にはネガティブプロンプト専用の欄がないため、本文の否定指示で伝える
+- Pollinations（Flux）は否定語（`no frame`等）が逆に枠を呼びやすいため、肯定形の`borderless`だけを足した
+- **事前の確認（2026-12-14）**: ユーザーが無料版Geminiに書き換え後の全文（討ち入りの日・三毛猫の例）を貼り、3回とも枠なし・背景ありで、絵の端が白へ溶ける仕上がりだった（無料版の画面のため縦長。本番APIは1:1）。本番での効果は、デプロイ後の投稿で確かめる
+- `scripts/compare-image-models.mjs`の`FILL_FRAME_SENTENCE`は本番の文と完全一致が必要なため、同時に書き換えた
 
 ### 猫以外への顔・擬人化の禁止（Bug#33・2026-09追加）
 

@@ -4751,7 +4751,18 @@ console.log("\n[_buildGeminiPrompt]");
   {
     const prompt = _buildGeminiPrompt("ねこの日", "猫を愛でる日", null, null);
     assert("ネガティブ指示(plate/dish)が含まれる", prompt.includes("Do not render the scene as if painted, printed, or mounted on a plate, dish, fan, tapestry"));
-    assert("ネガティブ指示(circular frame)が含まれる", prompt.includes("do not add a circular frame, border, or vignette"));
+    assert("ネガティブ指示(枠・縁取り・台紙を形を問わず禁止)が含まれる", prompt.includes("do not add a frame, border line, mat, or vignette of any shape (round, square, or rectangular) around the subject or along the edges of the image"));
+  }
+
+  // ── 回帰: Bug#52（色紙風の台紙と外周の茶色い枠線）。四角い枠・色紙・カードの禁止と、余白に線を描かない指示が常に含まれる ──
+  {
+    const prompt = _buildGeminiPrompt("ねこの日", "猫を愛でる日", null, null);
+    assert("Bug#52: 色紙・カード・はがきを物の例に含む", prompt.includes("tapestry, shikishi board, greeting card, postcard, or any other physical object"));
+    assert("Bug#52: 余白は線を描かない白い背景と指示する", prompt.includes("fade softly into a little plain white background near the edges, with no line, rule, or edge drawn there"));
+    assert("Bug#52: 旧文言（小さく均等な余白）が残っていない", !prompt.includes("leaving only a small, even margin around the edges"));
+    assert("Bug#52: 旧文言（丸い枠のみの禁止）が残っていない", !prompt.includes("do not add a circular frame"));
+    const wallpaper = _buildGeminiPrompt("ねこの日", "猫を愛でる日", null, null, null, null, null, null, "", "", "light pink and beige tones", true);
+    assert("Bug#52: 壁紙（reserveCalendarSpace）でも枠の禁止が含まれる", wallpaper.includes("of any shape (round, square, or rectangular)"));
   }
 
   // ── 回帰: 構図の余白削減指示（2026-08追加）。Composition行・余白禁止の否定指示が常に含まれる ──
@@ -4942,6 +4953,9 @@ console.log("\n[_buildPollinationsPrompt: themeEn/visualHint先頭]");
     const prompt = _buildPollinationsPrompt("ねこの日", "猫を愛でる日", persona, personality);
     assert("full frame compositionキーワードが含まれる", prompt.includes("full frame composition, minimal empty space"));
     assert("white backgroundの後に続く", prompt.indexOf("pastel colors, white background") < prompt.indexOf("full frame composition"));
+    // Bug#52: Fluxは否定語が逆効果になりやすいため、肯定形のborderlessだけを足す
+    assert("Bug#52: borderlessキーワードが含まれる", prompt.includes("full frame composition, minimal empty space, borderless"));
+    assert("Bug#52: 否定語のno frameは使わない", !prompt.includes("no frame") && !prompt.includes("no border"));
   }
 
   // ── 回帰: Bug#33（草が猫に擬人化され2匹目の猫顔が出現）。
