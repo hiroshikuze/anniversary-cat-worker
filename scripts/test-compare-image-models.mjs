@@ -89,7 +89,7 @@ console.log("\n[変種（applyVariant）]");
   assert("Bは全面の風景背景を描かない指示を入れる", b.includes("Do not draw a full scenery background"));
   assert("Bでも文字禁止の指示は残る", b.includes("Do not include any text"));
   assert("Bでも猫以外に顔をつけない指示は残る（Bug#33）", b.includes("Only the cat(s) described above should have a face"));
-  assert("Bでも円形フレーム禁止は残る（Bug#27）", b.includes("do not add a circular frame, border, or vignette"));
+  assert("Bでも枠・台紙の禁止は残る（Bug#27・Bug#52）", b.includes("do not add a frame, border line, mat, or vignette of any shape"));
   assert("Bは葉の枚数や絵本風の指定を足さない", !/5 to 7|children's book/i.test(b));
   assert("BはStyle行（白背景）を残す", b.includes("white background, Japanese illustration style"));
   assert("Cのプロンプトは本文がBと同じ", applyVariant(base, "C") === b);

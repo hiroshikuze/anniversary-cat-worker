@@ -1253,7 +1253,7 @@ export function _buildPollinationsPrompt(theme, description, persona, personalit
   // 「kawaii watercolor cat」にcatが含まれるため persona が null のときの "cat" フォールバックは不要
   const guestPart  = guest ? `with ${guest.appearance}` : null;
   const calendarParts = reserveCalendarSpace ? ["vertical 9:16 portrait", "wide empty margin at bottom third", "empty margin top left corner", "no text or numbers"] : [];
-  const parts = ["kawaii watercolor cat", vhForParts, subject, descAscii || null, persona, personality, pose?.pollinations ?? null, emotion, eatingAction, guestPart, "pastel colors, white background", "full frame composition, minimal empty space", "only the cat has a face, no faces on other objects", ...calendarParts];
+  const parts = ["kawaii watercolor cat", vhForParts, subject, descAscii || null, persona, personality, pose?.pollinations ?? null, emotion, eatingAction, guestPart, "pastel colors, white background", "full frame composition, minimal empty space, borderless", "only the cat has a face, no faces on other objects", ...calendarParts];
   return parts.filter(Boolean).join(", ");
 }
 
@@ -1273,13 +1273,13 @@ export function _buildGeminiPrompt(theme, description, persona, personality, vis
     (promptContext ? `Context: ${promptContext}. `              : "") +
     (visualHint   ? `Setting and surrounding atmosphere; the cat may naturally interact with theme-related items (approaching, touching, or holding them as fits the scene): ${visualHint}. ` : "") +
     (reserveCalendarSpace ? `Aspect ratio: vertical 9:16 portrait, suitable for a phone wallpaper. Leave a flat, evenly lit, uncluttered margin across the bottom third of the image for a calendar grid to be overlaid later, and a flat uncluttered margin in the top-left corner for a small month label to be overlaid later. ` : "") +
-    `Composition: fill the frame with the cat and scene elements, leaving only a small, even margin around the edges. Avoid large empty corners or a distant, isolated subject floating in excess white space — the illustration should feel full and immersive, not small or shrunken. ` +
+    `Composition: fill the frame with the cat and scene elements, letting the scene's watercolor washes fade softly into a little plain white background near the edges, with no line, rule, or edge drawn there. Avoid large empty corners or a distant, isolated subject floating in excess white space — the illustration should feel full and immersive, not small or shrunken. ` +
     `Style: soft pastel colors, ${seasonalStyleTone}, gentle watercolor brushstrokes, ` +
     `white background, Japanese illustration style. ` +
     `High quality charming illustration. ` +
     `IMPORTANT: Do not include any text, letters, words, titles, captions, or typography in the image. ` +
     `Do not add cherry blossoms, falling flower petals, or other seasonal decorations that are not explicitly mentioned in the Theme, Context, or Setting above. ` +
-    `Do not render the scene as if painted, printed, or mounted on a plate, dish, fan, tapestry, or any other physical object, and do not add a circular frame, border, or vignette around the subject. ` +
+    `Do not render the scene as if painted, printed, or mounted on a plate, dish, fan, tapestry, shikishi board, greeting card, postcard, or any other physical object, and do not add a frame, border line, mat, or vignette of any shape (round, square, or rectangular) around the subject or along the edges of the image. ` +
     `Do not leave large blank margins or empty corners around the subject. ` +
     `Only the cat(s) described above should have a face, eyes, or expression. Do not depict grass, plants, flowers, food, or any other scenery element with a face, eyes, or anthropomorphized expression.`
   );
