@@ -1253,7 +1253,7 @@ export function _buildPollinationsPrompt(theme, description, persona, personalit
   // 「kawaii watercolor cat」にcatが含まれるため persona が null のときの "cat" フォールバックは不要
   const guestPart  = guest ? `with ${guest.appearance}` : null;
   const calendarParts = reserveCalendarSpace ? ["vertical 9:16 portrait", "wide empty margin at bottom third", "empty margin top left corner", "no text or numbers"] : [];
-  const parts = ["kawaii watercolor cat", vhForParts, subject, descAscii || null, persona, personality, pose?.pollinations ?? null, emotion, eatingAction, guestPart, "pastel colors, white background", "full frame composition, minimal empty space, borderless", "only the cat has a face, no faces on other objects", ...calendarParts];
+  const parts = ["kawaii watercolor cat", vhForParts, subject, descAscii || null, persona, personality, pose?.pollinations ?? null, emotion, eatingAction, guestPart, "pastel colors, white background", "full frame composition, minimal empty space, borderless", "only the cat has a face, no faces on other objects", "anatomically correct cat with four legs", ...calendarParts];
   return parts.filter(Boolean).join(", ");
 }
 
@@ -1271,14 +1271,20 @@ export function _buildGeminiPrompt(theme, description, persona, personality, vis
     (guest        ? `Guest animal in the scene: ${guest.appearance}. Guest demeanor: ${guest.personality}. ` : "") +
     `Theme: ${promptTheme}. ` +
     (promptContext ? `Context: ${promptContext}. `              : "") +
-    (visualHint   ? `Setting and surrounding atmosphere; the cat may naturally interact with theme-related items (approaching, touching, or holding them as fits the scene): ${visualHint}. ` : "") +
+    (visualHint   ? `Setting and surrounding atmosphere; the cat may naturally interact with theme-related items (approaching, touching, or holding one with a single front paw, as fits the scene): ${visualHint}. ` : "") +
+    // Bug#53: 体のつくりの指定がなく、座る姿勢＋物を持つで前足が3本になった。足4本は猫だけに限り、ゲストは自然な数とする
+    `Anatomy: each cat has exactly four legs and four paws in total (two front legs and two hind legs), with no extra, duplicated, or floating limbs and no human hands or arms; when a cat holds an item with one front paw, only its other front paw rests on the ground. ` +
+    (guest        ? `Any guest animal keeps its natural number of legs. ` : "") +
     (reserveCalendarSpace ? `Aspect ratio: vertical 9:16 portrait, suitable for a phone wallpaper. Leave a flat, evenly lit, uncluttered margin across the bottom third of the image for a calendar grid to be overlaid later, and a flat uncluttered margin in the top-left corner for a small month label to be overlaid later. ` : "") +
     `Composition: fill the frame with the cat and scene elements, letting the scene's watercolor washes fade softly into a little plain white background near the edges, with no line, rule, or edge drawn there. Avoid large empty corners or a distant, isolated subject floating in excess white space — the illustration should feel full and immersive, not small or shrunken. ` +
-    `Style: soft pastel colors, ${seasonalStyleTone}, gentle watercolor brushstrokes, ` +
+    // Bug#53: 季節の色調（例: winter garden accent）を物として描き、テーブルに苔玉のような物を置いたため、色と雰囲気だけと明記する
+    `Style: soft pastel colors, ${seasonalStyleTone} (seasonal colors and mood only, not objects to draw), gentle watercolor brushstrokes, ` +
     `white background, Japanese illustration style. ` +
     `High quality charming illustration. ` +
     `IMPORTANT: Do not include any text, letters, words, titles, captions, or typography in the image. ` +
-    `Do not add cherry blossoms, falling flower petals, or other seasonal decorations that are not explicitly mentioned in the Theme, Context, or Setting above. ` +
+    // Bug#26→Bug#53: 季節の飾りに限らず、上に書いていない物（植物・苔・食べ物・皿など）を足さず、面は空にする。
+    // ポーズ・食べ物の動作・ゲストの行に書いた小道具は「cat and guest descriptions」として許す
+    `Do not add cherry blossoms, falling flower petals, seasonal decorations, plants, moss, food, dishes, or any other objects that are not named in the Theme, Context, Setting, or cat and guest descriptions above; leave tables, shelves, and other surfaces bare unless an item for them is named there. ` +
     `Do not render the scene as if painted, printed, or mounted on a plate, dish, fan, tapestry, shikishi board, greeting card, postcard, or any other physical object, and do not add a frame, border line, mat, or vignette of any shape (round, square, or rectangular) around the subject or along the edges of the image. ` +
     `Do not leave large blank margins or empty corners around the subject. ` +
     `Only the cat(s) described above should have a face, eyes, or expression. Do not depict grass, plants, flowers, food, or any other scenery element with a face, eyes, or anthropomorphized expression.`
