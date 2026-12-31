@@ -412,23 +412,19 @@ function checkBotPostText() {
     return header + body + cta + tags;
   }
 
-  // worker/bluesky-bot.js の buildHashtagFacets と同一ロジック
+  // worker/bot.js の buildHashtagFacets と同一ロジック（本文中のタグをすべて拾う・Bug#54）
   function buildHashtagFacets(text) {
     const encoder = new TextEncoder();
     const facets  = [];
-    for (const tag of HASHTAG_LIST) {
-      let searchFrom = 0;
-      while (true) {
-        const idx = text.indexOf(tag, searchFrom);
-        if (idx === -1) break;
-        const byteStart = encoder.encode(text.slice(0, idx)).length;
-        const byteEnd   = byteStart + encoder.encode(tag).length;
-        facets.push({
-          index:    { byteStart, byteEnd },
-          features: [{ $type: "app.bsky.richtext.facet#tag", tag: tag.slice(1) }],
-        });
-        searchFrom = idx + tag.length;
-      }
+    for (const m of text.matchAll(/(^|\s)#(\S+)/gu)) {
+      const tag = m[2].replace(/\p{P}+$/u, "");
+      if (!tag || tag.length > 64 || !/[^\d\p{P}]/u.test(tag)) continue;
+      const byteStart = encoder.encode(text.slice(0, m.index + m[1].length)).length;
+      const byteEnd   = byteStart + encoder.encode("#" + tag).length;
+      facets.push({
+        index:    { byteStart, byteEnd },
+        features: [{ $type: "app.bsky.richtext.facet#tag", tag }],
+      });
     }
     return facets;
   }
