@@ -164,63 +164,71 @@ console.log("\n[buildPostText: テーマタグ]");
 }
 
 // ---------------------------------------------------------------------------
-// buildHashtagFacets
+// buildHashtagFacets（本文中のハッシュタグをすべて拾う・Bug#54）
 // ---------------------------------------------------------------------------
 console.log("\n[buildHashtagFacets]");
 {
-  const text = buildPostText("テスト", "説明文");
-  const facets = buildHashtagFacets(text);
-  const encoder = new TextEncoder();
-  const textBytes = encoder.encode(text);
+  // facetの位置から切り出した文字列の一覧（本文の順）
+  const facetTexts = (text) => {
+    const bytes = new TextEncoder().encode(text);
+    return buildHashtagFacets(text)
+      .sort((a, b) => a.index.byteStart - b.index.byteStart)
+      .map((f) => new TextDecoder().decode(bytes.slice(f.index.byteStart, f.index.byteEnd)));
+  };
+  const facetsOverlap = (text) => {
+    const fs = buildHashtagFacets(text).sort((a, b) => a.index.byteStart - b.index.byteStart);
+    return fs.some((f, i) => i > 0 && f.index.byteStart < fs[i - 1].index.byteEnd);
+  };
 
-  // #にゃんバーサリー が CTA(1回) + タグ末尾(1回) = 2回出現するため固定facetは7件
-  assert("facets の件数が7件（固定タグのみ、additionalTags未指定）", facets.length === 7);
+  // 正常系: 月替わり壁紙の投稿文（Bug#54の再現。#壁紙が対象外、#猫壁紙が#猫で切れていた）
+  const wall = buildMonthlyWallpaperPostText(1, "椿");
+  const wallTags = facetTexts(wall);
+  assert("壁紙: 5つのタグすべてがリンクになる", wallTags.length === 5);
+  assert("壁紙: タグが本文の順に正しい位置で切り出せる",
+    JSON.stringify(wallTags) === JSON.stringify(["#壁紙", "#猫壁紙", "#AIart", "#cat", "#にゃんバーサリー"]));
+  assert("壁紙: #猫壁紙が#猫で切れない", !wallTags.includes("#猫"));
+  assert("壁紙: facetが重ならない", !facetsOverlap(wall));
+  const wallFacet = buildHashtagFacets(wall).find((f) => f.features[0].tag === "猫壁紙");
+  assert("壁紙: tagは#を除いた文字列", wallFacet !== undefined);
+  assert("壁紙: $typeがapp.bsky.richtext.facet#tag", wallFacet?.features[0].$type === "app.bsky.richtext.facet#tag");
 
-  for (const facet of facets) {
-    const { byteStart, byteEnd } = facet.index;
-    const tag = "#" + facet.features[0].tag;
-    const extracted = new TextDecoder().decode(textBytes.slice(byteStart, byteEnd));
-    assert(`"${tag}" のバイト位置が正確`, extracted === tag);
+  // 正常系: 日次Bot（full版）。テーマタグ・固定タグ・CTA内のタグ
+  const daily = buildPostText("ねこの日", "説明文");
+  const dailyTags = facetTexts(daily);
+  assert("日次: テーマタグ#ねこの日がリンクになる", dailyTags.includes("#ねこの日"));
+  for (const tag of ["#AIart", "#cat", "#kitten", "#ほのぼの", "#猫", "#にゃんバーサリー"]) {
+    assert(`日次: 固定タグ${tag}がリンクになる`, dailyTags.includes(tag));
   }
+  assert("日次: CTA内の#にゃんバーサリーもリンクになる（2回）",
+    dailyTags.filter((t) => t === "#にゃんバーサリー").length === 2);
 
-  // facets の $type が正しいか
-  for (const facet of facets) {
-    assert(
-      `"#${facet.features[0].tag}" の $type が正しい`,
-      facet.features[0].$type === "app.bsky.richtext.facet#tag"
-    );
-  }
-}
+  // 境界値: テーマタグが固定タグ#猫で始まる日（以前は#猫のfacetが#猫の日に重なっていた）
+  const nekoDay = buildPostText("猫の日", "説明文");
+  assert("日次: #猫の日が#猫で切れずに1つのリンクになる", facetTexts(nekoDay).includes("#猫の日"));
+  assert("日次: #猫の日のfacetが重ならない", !facetsOverlap(nekoDay));
 
-// ---------------------------------------------------------------------------
-// buildHashtagFacets: additionalTags（テーマタグ）
-// ---------------------------------------------------------------------------
-console.log("\n[buildHashtagFacets: additionalTags]");
-{
-  const themeTag = buildThemeTag("ねこの日");
-  const text     = buildPostText("ねこの日", "説明文");
-  const facets   = buildHashtagFacets(text, [themeTag]);
-  const encoder  = new TextEncoder();
-  const textBytes = encoder.encode(text);
+  // 正常系: ゲストのタグも本文から拾う（呼び出し元から渡さなくてよい）
+  const guest = buildPostText("ねこの日", "説明文", undefined, "#dog");
+  assert("日次: ゲストタグ#dogがリンクになる", facetTexts(guest).includes("#dog"));
 
-  assert("テーマタグ込みで8件になる（固定7＋テーマタグ1）", facets.length === 8);
+  // 境界値: 絵文字・日本語・URLの後ろ、全角スペースの後ろ、行頭
+  const mixed = "🎁🐱 #猫\nhttps://example.com/a #AIart\n#行頭タグ\u3000#全角スペース後";
+  assert("絵文字・URL・行頭・全角スペースの後ろのタグを正しい位置で拾う",
+    JSON.stringify(facetTexts(mixed)) === JSON.stringify(["#猫", "#AIart", "#行頭タグ", "#全角スペース後"]));
 
-  // テーマタグのバイト位置が正確か
-  const themeFacet = facets.find(f => f.features[0].tag === "ねこの日");
-  assert("テーマタグのfacetが存在する", themeFacet !== undefined);
-  if (themeFacet) {
-    const { byteStart, byteEnd } = themeFacet.index;
-    const extracted = new TextDecoder().decode(textBytes.slice(byteStart, byteEnd));
-    assert(`"#ねこの日" のバイト位置が正確（extracted="${extracted}"）`, extracted === "#ねこの日");
-    assert("$type が app.bsky.richtext.facet#tag", themeFacet.features[0].$type === "app.bsky.richtext.facet#tag");
-  }
-}
+  // 境界値: 末尾の句読点は含めない
+  assert("末尾の「。」「！」はタグに含めない",
+    JSON.stringify(facetTexts("今日は #猫。 と #cat! です")) === JSON.stringify(["#猫", "#cat"]));
 
-{
-  // additionalTags=[] の場合は固定7件のまま
-  const text   = buildPostText("テスト", "説明文");
-  const facets = buildHashtagFacets(text, []);
-  assert("additionalTags=[] は固定7件のまま", facets.length === 7);
+  // エラー系: タグとみなさないもの
+  assert("数字だけのタグはリンクにしない", facetTexts("第 #1 位").length === 0);
+  assert("#だけはリンクにしない", facetTexts("記号 # だけ").length === 0);
+  assert("単語の途中の#はリンクにしない（URLの#も含む）",
+    facetTexts("abc#def https://example.com/#top").length === 0);
+  assert("#を除いて64文字を超えるタグはリンクにしない", facetTexts(`#${"a".repeat(65)}`).length === 0);
+  assert("#を除いて64文字ちょうどのタグはリンクにする", facetTexts(`#${"a".repeat(64)}`).length === 1);
+  assert("タグのない本文は空配列", buildHashtagFacets("タグなし").length === 0);
+  assert("空文字は空配列", buildHashtagFacets("").length === 0);
 }
 
 // ---------------------------------------------------------------------------

@@ -302,30 +302,34 @@ export function buildSaleReplyTextBilingual(sale) {
          `🛍️ 今なら最大${sale.discountYen}円OFF中！（${excl ? "ステッカーを除く・" : ""}${month}/${day}まで）\n${sale.url}`;
 }
 
+// 行頭か空白の直後の「#」から次の空白までをハッシュタグとみなす（Bug#54）。
+// 判定はBlueskyの公式ライブラリ（@atproto/apiのRichText.detectFacets()）のタグの規則にならう。
+const HASHTAG_CANDIDATE_RE = /(^|\s)#(\S+)/gu;
+const TRAILING_PUNCT_RE    = /\p{P}+$/u;
+const HAS_TAG_CHAR_RE      = /[^\d\p{P}]/u; // 数字と句読点だけのタグ（#1 等）は除く
+const HASHTAG_MAX_LENGTH   = 64;
+
 /**
  * テキスト中のハッシュタグを AT Protocol の facets 形式（UTF-8 バイト位置）に変換する。
+ * 本文に書かれたタグをすべて拾う。以前は固定のタグ一覧だけを探していたため、
+ * 一覧にないタグ（#壁紙）がリンクにならず、#猫壁紙 が #猫 で切れていた（Bug#54）。
  * JavaScript 文字列は UTF-16 のため、バイト位置計算に TextEncoder を使う。
  * @param {string} text
- * @param {string[]} [additionalTags] - 固定リスト以外に検索するタグ（例: テーマタグ）
  */
-export function buildHashtagFacets(text, additionalTags = []) {
+export function buildHashtagFacets(text) {
   const encoder = ENCODER; // Bug#32: モジュールスコープのインスタンスを再利用
   const facets  = [];
-  const allTags = [...HASHTAG_LIST, ...additionalTags];
 
-  for (const tag of allTags) {
-    let searchFrom = 0;
-    while (true) {
-      const idx = text.indexOf(tag, searchFrom);
-      if (idx === -1) break;
-      const byteStart = encoder.encode(text.slice(0, idx)).length;
-      const byteEnd   = byteStart + encoder.encode(tag).length;
-      facets.push({
-        index:    { byteStart, byteEnd },
-        features: [{ $type: "app.bsky.richtext.facet#tag", tag: tag.slice(1) }],
-      });
-      searchFrom = idx + tag.length;
-    }
+  for (const m of text.matchAll(HASHTAG_CANDIDATE_RE)) {
+    const tag = m[2].replace(TRAILING_PUNCT_RE, "");
+    if (!tag || tag.length > HASHTAG_MAX_LENGTH || !HAS_TAG_CHAR_RE.test(tag)) continue;
+    const start     = m.index + m[1].length; // 「#」の位置
+    const byteStart = encoder.encode(text.slice(0, start)).length;
+    const byteEnd   = byteStart + encoder.encode("#" + tag).length;
+    facets.push({
+      index:    { byteStart, byteEnd },
+      features: [{ $type: "app.bsky.richtext.facet#tag", tag }],
+    });
   }
 
   return facets;
@@ -517,8 +521,7 @@ export async function uploadBlob(accessJwt, imageBytes, mimeType) {
 }
 
 /** テキスト・画像・ファセットを含む投稿レコードを作成する */
-async function createPost(accessJwt, did, text, blobRef, mimeType, altText, pageUrl = SITE_URL, themeTag = null, guestSnsTag = null) {
-  const extraTags = [themeTag, guestSnsTag].filter(Boolean);
+async function createPost(accessJwt, did, text, blobRef, mimeType, altText, pageUrl = SITE_URL) {
   // pageUrl と SITE_URL が異なる場合（📸行 + CTA行 の2URL構成）は両方をfacet化する
   const urlFacets = pageUrl !== SITE_URL
     ? [...buildUrlFacets(text, pageUrl), ...buildUrlFacets(text, SITE_URL)]
@@ -526,7 +529,7 @@ async function createPost(accessJwt, did, text, blobRef, mimeType, altText, page
   const record = {
     $type:     "app.bsky.feed.post",
     text,
-    facets:    [...buildHashtagFacets(text, extraTags), ...urlFacets],
+    facets:    [...buildHashtagFacets(text), ...urlFacets],
     embed:     {
       $type:  "app.bsky.embed.images",
       images: [{
@@ -934,7 +937,7 @@ export async function repostBot(env, { date, platform = "both", dryRun = true } 
       const { accessJwt, did } = await createBlueskySession(env.BLUESKY_IDENTIFIER, env.BLUESKY_APP_PASSWORD);
       const blobRef = await uploadBlob(accessJwt, shrunk.bytes, shrunk.mimeType);
       const text    = buildPostText(meta.theme, desc, pageUrl, null, cta, null, "full");
-      const data    = await createPost(accessJwt, did, text, blobRef, shrunk.mimeType, altText, pageUrl, buildThemeTag(meta.theme), null);
+      const data    = await createPost(accessJwt, did, text, blobRef, shrunk.mimeType, altText, pageUrl);
       return { url: buildBlueskyPostUrl(data?.uri, env.BLUESKY_IDENTIFIER) };
     };
     const postMastodon = async () => {
@@ -1112,7 +1115,6 @@ export async function runBot(env, handleResearch, handleGenerate, ctx = null, de
     // Bug#32追加調査: 見落としていたKV書き込みブロッキングを是正。ctxがあればwaitUntil()で背景化する
     await _deferOrAwait(recordCpuCheckpoint("shrinkImage", performance.now() - tShrinkStart, env.RATE_KV), ctx);
 
-    const themeTag    = buildThemeTag(research.theme);
     const guestSnsTag = generated.guest?.snsTag ?? null;
     const cta         = pickCta();
     // 投稿フォーマット（short/full・2026-10追加）。themeHookが空の場合は
@@ -1150,7 +1152,7 @@ export async function runBot(env, handleResearch, handleGenerate, ctx = null, de
             env.BLUESKY_IDENTIFIER, env.BLUESKY_APP_PASSWORD
           );
           const blobRef = await uploadBlob(accessJwt, imageBytes, mimeType);
-          return createPost(accessJwt, did, text, blobRef, mimeType, altText, pageUrl, themeTag, guestSnsTag);
+          return createPost(accessJwt, did, text, blobRef, mimeType, altText, pageUrl);
         })(),
         // Mastodon（日英二言語・シークレット未設定時はスキップ）
         (env.MASTODON_INSTANCE_URL && env.MASTODON_ACCESS_TOKEN)
@@ -1328,7 +1330,7 @@ async function createMonthlyWallpaperPost(accessJwt, did, text, images) {
   const record = {
     $type:     "app.bsky.feed.post",
     text,
-    facets:    [...buildHashtagFacets(text, []), ...urlFacets],
+    facets:    [...buildHashtagFacets(text), ...urlFacets],
     embed:     {
       $type:  "app.bsky.embed.images",
       images: images.map((img) => ({ image: img.blobRef, alt: img.altText })),

@@ -91,7 +91,7 @@ export function validateAnnouncement(a) {
 
 /**
  * 本文中のURLとハッシュタグを、AT Protocolのfacet（UTF-8バイト位置）に変換する。
- * worker/bot.jsのbuildHashtagFacets()は固定タグ一覧前提のため、告知文用に全タグを拾う版を持つ。
+ * 告知文はURLとタグを1回で処理するため、worker/bot.jsのbuildHashtagFacets()とは別に持つ。
  */
 export function buildAnnouncementFacets(text) {
   const enc     = new TextEncoder();
