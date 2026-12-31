@@ -4805,6 +4805,60 @@ console.log("\n[_buildGeminiPrompt]");
     assert("ネガティブ指示も同時に含まれる（除外対象は明示なき追加のみ）", prompt.includes("Do not add cherry blossoms"));
   }
 
+  // ── 回帰: Bug#53（シャンソンの日で前足が3本・テーブルに苔玉のような物）。
+  //    体のつくりの指定・季節の色調は色だけ・上にない物を足さない指示が入る ──
+  {
+    const prompt = _buildGeminiPrompt(
+      "シャンソンの日", "シャンソン喫茶にちなむ日", "black and white tuxedo cat",
+      "gazing warmly at the scene, sitting close to the theme setting",
+      "vintage microphone, cozy parisian cafe, red velvet curtains, warm stage spotlight, wooden small tables",
+      "open-mouth play face, pure joyful delight", null, null,
+      "Chanson Day", "Commemorating a historic chanson cafe in Ginza",
+      "deep red and glossy green tones, winter garden accent"
+    );
+    assert("Bug#53: 物を持つときは前足1本と書く",
+      prompt.includes("(approaching, touching, or holding one with a single front paw, as fits the scene)"));
+    assert("Bug#53: 旧文言（holding them as fits the scene）は消える", !prompt.includes("holding them as fits the scene"));
+    assert("Bug#53: 猫の足は4本と明記する",
+      prompt.includes("Anatomy: each cat has exactly four legs and four paws in total (two front legs and two hind legs), with no extra, duplicated, or floating limbs and no human hands or arms;"));
+    assert("Bug#53: 持つときは他方の前足だけが地面",
+      prompt.includes("when a cat holds an item with one front paw, only its other front paw rests on the ground."));
+    assert("Bug#53: ゲストがいないときはゲストの足の文を入れない", !prompt.includes("Any guest animal keeps its natural number of legs."));
+    assert("Bug#53: 季節の色調は色と雰囲気だけと明記する",
+      prompt.includes("deep red and glossy green tones, winter garden accent (seasonal colors and mood only, not objects to draw), gentle watercolor brushstrokes"));
+    assert("Bug#53: 上に書いていない物（植物・苔・食べ物・皿）を足さない",
+      prompt.includes("Do not add cherry blossoms, falling flower petals, seasonal decorations, plants, moss, food, dishes, or any other objects that are not named in the Theme, Context, Setting, or cat and guest descriptions above;"));
+    assert("Bug#53: テーブル等の面は空にする",
+      prompt.includes("leave tables, shelves, and other surfaces bare unless an item for them is named there."));
+    assert("Bug#53: 旧Bug#26文（or other seasonal decorations that are not explicitly mentioned）は消える",
+      !prompt.includes("or other seasonal decorations that are not explicitly mentioned"));
+    const settingIdx = prompt.indexOf("Setting and surrounding atmosphere");
+    const anatomyIdx = prompt.indexOf("Anatomy: each cat");
+    const compIdx    = prompt.indexOf("Composition: fill the frame");
+    assert("Bug#53: Anatomy文はSetting行の後・Composition行の前",
+      settingIdx !== -1 && anatomyIdx !== -1 && compIdx !== -1 && settingIdx < anatomyIdx && anatomyIdx < compIdx);
+    // 既存の禁止文（Bug#27/52の枠・Bug#33の顔）は壊さない
+    assert("Bug#53: 枠の禁止文は残る", prompt.includes("do not add a frame, border line, mat, or vignette of any shape"));
+    assert("Bug#53: 顔の禁止文は残る", prompt.includes("Only the cat(s) described above should have a face, eyes, or expression."));
+  }
+
+  // ── 正常系: ゲストがいるときはゲストの足の数を自然な数とする文が入る（猫の4本はゲストに当てない）──
+  {
+    const guest = { appearance: "a small round penguin", personality: "waddling happily" };
+    const prompt = _buildGeminiPrompt("ペンギンの日", "ペンギンを愛でる日", null, null, "ice floe", null, null, guest);
+    assert("Bug#53: ゲストありでゲストの足の文が入る", prompt.includes("Any guest animal keeps its natural number of legs."));
+    assert("Bug#53: ゲストありでも猫の足の文は入る", prompt.includes("Anatomy: each cat has exactly four legs"));
+  }
+
+  // ── 境界値: visualHintなし・壁紙用でもAnatomy文は入り、Aspect ratio行より前に来る ──
+  {
+    const noHint = _buildGeminiPrompt("ねこの日", "", null, null);
+    assert("Bug#53: visualHintなしでもAnatomy文が入る", noHint.includes("Anatomy: each cat has exactly four legs"));
+    const wallpaper = _buildGeminiPrompt("ねこの日", "", null, null, "yarn ball", null, null, null, "", "", "soft pink and white tones", true);
+    assert("Bug#53: 壁紙ではAnatomy文がAspect ratio行より前",
+      wallpaper.indexOf("Anatomy: each cat") !== -1 && wallpaper.indexOf("Anatomy: each cat") < wallpaper.indexOf("Aspect ratio:"));
+  }
+
   // ── 正常系: themeEn/descriptionEn・persona・personality・emotion・eatingAction・guestがすべて反映される ──
   {
     const guest = { appearance: "a small fluffy dog", personality: "playful and energetic" };
@@ -4974,6 +5028,14 @@ console.log("\n[_buildPollinationsPrompt: themeEn/visualHint先頭]");
 
     const withoutEatingAction = _buildPollinationsPrompt("草の日", "草を楽しむ日", persona, personality, "lush grass field, tiny wildflowers");
     assert("eatingActionなしでも顔禁止キーワードが含まれる（Bug#33の再発防止）", withoutEatingAction.includes("only the cat has a face, no faces on other objects"));
+  }
+
+  // ── 回帰: Bug#53（前足が3本）。肯定形の体のつくりキーワードが顔禁止の直後に入る（否定語は使わない）──
+  {
+    const prompt = _buildPollinationsPrompt("ねこの日", "猫を愛でる日", persona, personality);
+    assert("Bug#53: anatomically correct cat with four legsが含まれる",
+      prompt.includes("only the cat has a face, no faces on other objects, anatomically correct cat with four legs"));
+    assert("Bug#53: 否定語のno extra legsは使わない", !prompt.includes("no extra legs"));
   }
 }
 

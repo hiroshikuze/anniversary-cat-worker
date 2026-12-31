@@ -332,6 +332,7 @@ Style: soft pastel colors, {getSeasonalStyleTone(today)}, gentle watercolor brus
 - `today`には`toJSTDateStringWorker(new Date())`を使用。季節補充フォールバック（`generateResearchPool()`）限定ではなく、**すべてのGemini画像生成**（ユーザー生成・ボット投稿問わず）に適用する
 - 実際にピンク系の花が咲く時期（梅・彼岸桜・染井吉野・皐月・蓮・百日紅・秋桜）は`style`もピンク系トーンを維持する。季節と合致する桜表現は引き続き可能
 - ネガティブ指示`Do not add cherry blossoms, falling flower petals, or other seasonal decorations that are not explicitly mentioned in the Theme, Context, or Setting above.`をStyle行の後に追加（保険・デフェンスインデプス）。Theme/Context/Setting欄に明示された場合（例: 春のvisualHintに桜が含まれる）は除外対象にならない
+- **2026-12に書き換えた（Bug#53）**: Style行の季節の色調に`(seasonal colors and mood only, not objects to draw)`を付け、上の禁止文を「苔・植物・食べ物・皿など、上に書いていない物を足さない」に広げた。文言は下記「体のつくり・頼んでいない物の禁止」参照
 - **物理オブジェクト化・円形フレーム化の禁止（Bug#27・2026-07追加）**: 上記ネガティブ指示に続けて`Do not render the scene as if painted, printed, or mounted on a plate, dish, fan, tapestry, or any other physical object, and do not add a circular frame, border, or vignette around the subject.`を追加。生成画像が丸皿・団扇等の工芸品風にレンダリングされ、SUZURI連携（缶バッジ/アクキーの二重クロップ・Tシャツ/ステッカーの余白汚染）に悪影響を及ぼす問題への対処。**原因は未確定**（蓮エントリ`07-01`〜`07-15`のStyle行に唯一含まれていた`pond`語を疑ったが、報告事例のTheme/Context/Setting側には蓮・池を連想させる語がなく断定できなかった）のため、原因非依存で効果のあるネガティブ指示を主策とした。蓮エントリの`style`からは`pond`語を除去し他エントリと同じ「色調＋抽象的雰囲気語」パターンに統一済み（`"soft pink and deep green tones, tranquil summer calm"`）。詳細は`bugs-history.md`のBug#27参照
 
 ### 構図の余白削減指示（2026-08追加）
@@ -371,6 +372,31 @@ Do not render the scene as if painted, printed, or mounted on a plate, dish, fan
 - Pollinations（Flux）は否定語（`no frame`等）が逆に枠を呼びやすいため、肯定形の`borderless`だけを足した
 - **事前の確認（2026-12-14）**: ユーザーが無料版Geminiに書き換え後の全文（討ち入りの日・三毛猫の例）を貼り、3回とも枠なし・背景ありで、絵の端が白へ溶ける仕上がりだった（無料版の画面のため縦長。本番APIは1:1）。本番での効果は、デプロイ後の投稿で確かめる
 - `scripts/compare-image-models.mjs`の`FILL_FRAME_SENTENCE`は本番の文と完全一致が必要なため、同時に書き換えた
+
+### 体のつくり・頼んでいない物の禁止（Bug#53・2026-12追加）
+
+**背景**: 2026-12-29のBot投稿（シャンソンの日・白黒のタキシード猫）で、(1) マイクを持つ前足のほかに前足が2本とも床にあり、前足が3本になった。(2) 舞台の周りの小さな丸テーブルすべてに、緑の皿と白い粒のついた苔玉のような物が載った。テーマ・説明・視覚ヒントのどれにも、苔・植物・食べ物は書かれていない。
+
+**原因の見立て（未確定）**: (1) 12-16〜12-31の季節の色調`deep red and glossy green tones, winter garden accent`（千両）を、Geminiが色ではなく「冬の庭の飾り」という物として描いた。視覚ヒントの`wooden small tables`に載せる物の指定がなく、空いた面に置いたとみている。既存のBug#26の禁止文は「Theme, Context, Settingにない季節の飾り」を禁じるが、Style行は対象の外で、苔・皿は「季節の飾り」とも読めなかった。(2) 性格の`sitting close to the theme setting`（座る）と、視覚ヒントの文の`holding them`（物を持ってもよい）が重なり、座った姿勢の前足2本を残したまま、マイクを持つ足を足した。体のつくりの指定がどこにもなかった。A/Bの比較はしていないため断定しない。
+
+**対応**: Bug#52と同じく、まず既存の文を書き換え、新しい文は体のつくりの1文だけにした。
+
+| 箇所 | 書き換え前 | 書き換え後 |
+| --- | --- | --- |
+| Setting行の括弧内 | `(approaching, touching, or holding them as fits the scene)` | `(approaching, touching, or holding one with a single front paw, as fits the scene)` |
+| Anatomy（新しい文・常に入る） | なし | `Anatomy: each cat has exactly four legs and four paws in total (two front legs and two hind legs), with no extra, duplicated, or floating limbs and no human hands or arms; when a cat holds an item with one front paw, only its other front paw rests on the ground.`（ゲストがいるときは続けて`Any guest animal keeps its natural number of legs.`） |
+| Style行の季節の色調 | `{tone}, gentle watercolor brushstrokes` | `{tone} (seasonal colors and mood only, not objects to draw), gentle watercolor brushstrokes` |
+| Bug#26の禁止文 | `Do not add cherry blossoms, falling flower petals, or other seasonal decorations that are not explicitly mentioned in the Theme, Context, or Setting above.` | `Do not add cherry blossoms, falling flower petals, seasonal decorations, plants, moss, food, dishes, or any other objects that are not named in the Theme, Context, Setting, or cat and guest descriptions above; leave tables, shelves, and other surfaces bare unless an item for them is named there.` |
+| Pollinations（キーワード） | `only the cat has a face, no faces on other objects` | 続けて`anatomically correct cat with four legs` |
+
+- Anatomy文は`Setting`行の後、`Composition`行の前に置く（壁紙用の`Aspect ratio`行があるときはその前）
+- 禁止文の「cat and guest descriptions」は、ポーズ（`Cat pose and framing`。段ボール・ブランケット等の小道具を含むことがある）・食べ物の動作（`Cat action`）・ゲスト動物の行を指す。これらに書いた物は足してよい
+- ゲスト動物（ペンギン・ニワトリ等）は足の数が猫と違うため、「足4本」は猫だけに限り、ゲストには「その動物の自然な数」とだけ書く
+- `SEASONAL_FLOWERS`の`style`の文字列（`winter garden accent`等）は変えない。どの季節でも同じ形で効くよう、Style行の側で「色と雰囲気だけ」と書く
+- Pollinations（Flux）は否定語が逆効果になりやすいため（Bug#52と同じ）、肯定形の`anatomically correct cat with four legs`だけを足す。苔・皿の禁止は入れない
+- 参考: ユーザーが共有した、別のAIで直した単発のプロンプト（体のつくりを明示し、登場する物を限定したもの）。お題ごとに自動生成するため、例の文をそのまま固定せず、汎用の指示として取り込んだ
+- `scripts/compare-image-models.mjs`が完全一致で依存する`FILL_FRAME_SENTENCE`・`NO_BLANK_MARGIN_SENTENCE`は変えていない
+- **未確認**: 本番の画像に効くか。マージ前にユーザーが無料版Geminiで書き換え後の全文を試すと確かめやすい（Bug#52と同じ）。デプロイ後の数日分の投稿でも確かめる
 
 ### 猫以外への顔・擬人化の禁止（Bug#33・2026-09追加）
 
