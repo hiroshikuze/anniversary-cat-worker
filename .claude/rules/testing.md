@@ -76,6 +76,7 @@
 | `[pollinations] model=xxx failed status=402` | Pollinationsの当該モデルがHTTPエラーで失敗（402は支払い要求。2026-10-26に追加したログ。`[pollinations] model=xxx failed: メッセージ`は通信例外・タイムアウト） |
 | `[bot] research 完了 theme="xxx"` | 記念日取得成功 |
 | `[bot] generate 完了 source=gemini` | 画像生成成功 |
+| `[bot] YYYY年M月D日 自動トリミング cropped=true bg=250,249,241 box=...` | 余白の自動トリミングの結果（2027-01追加・Bug#55）。`cropped=false`で`bg=none`は、背景が明るい色でない（絵が四辺まで描かれている）ため切らなかった。`/generate`では`[generate] 自動トリミング ...` |
 | `[bot] Bluesky 投稿 完了` | 投稿成功 |
 | `[bot] Mastodon 投稿 完了 id=xxx` | Mastodon投稿成功 |
 | `[bot] Mastodon 投稿 失敗: xxx` | Mastodon投稿失敗（error級。シークレット設定済みでも発生する） |
