@@ -91,14 +91,55 @@ export function uint8ArrayToBase64(bytes) {
 }
 
 /**
- * ダウンサンプルした画像のRGBAピクセル配列（Photonの get_raw_pixels() 形式）から、
- * 被写体のバウンディングボックスを検出する。WASM非依存の純粋関数。
+ * 縮小画像の四辺の外周ピクセルから背景色を推定する（Bug#55・WASM非依存の純粋関数）。
+ * 明るい外周ピクセル（R/G/Bの最小値がminBgBrightness以上）だけを集め、各成分の中央値を返す。
+ * 明るい外周が外周全体のminLightFraction未満なら、背景が明るい色ではない
+ * （絵が四辺まで描かれている）とみなしnullを返す。
  *
  * @param {Uint8Array} pixels - width*height*4 のRGBA配列（行優先）
  * @param {number} width
  * @param {number} height
  * @param {object} [options]
- * @param {number} [options.whiteThreshold=245] - この値以上のR/G/Bを「背景」とみなす
+ * @param {number} [options.minBgBrightness=220]
+ * @param {number} [options.minLightFraction=0.25]
+ * @returns {number[]|null} [r,g,b]
+ */
+export function _estimateBackgroundColor(pixels, width, height, options = {}) {
+  const { minBgBrightness = 220, minLightFraction = 0.25 } = options;
+  const rs = [], gs = [], bs = [];
+  let total = 0;
+  const visit = (x, y) => {
+    total++;
+    const i = (y * width + x) * 4;
+    const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+    if (Math.min(r, g, b) >= minBgBrightness) { rs.push(r); gs.push(g); bs.push(b); }
+  };
+  for (let x = 0; x < width; x++) { visit(x, 0); if (height > 1) visit(x, height - 1); }
+  for (let y = 1; y < height - 1; y++) { visit(0, y); if (width > 1) visit(width - 1, y); }
+  if (total === 0 || rs.length / total < minLightFraction) return null;
+  const median = (arr) => {
+    const a = arr.slice().sort((p, q) => p - q);
+    const m = a.length >> 1;
+    return a.length % 2 ? a[m] : Math.round((a[m - 1] + a[m]) / 2);
+  };
+  return [median(rs), median(gs), median(bs)];
+}
+
+/**
+ * ダウンサンプルした画像のRGBAピクセル配列（Photonの get_raw_pixels() 形式）から、
+ * 被写体のバウンディングボックスを検出する。WASM非依存の純粋関数。
+ *
+ * Bug#55（2027-01）: 旧判定は「R/G/Bがすべて245以上」だけを背景とみなし、クリーム色の背景で
+ * 何も切らなかった。背景色を四辺から推定（_estimateBackgroundColor）し、その色から各成分
+ * bgTolerance以内を背景とみなす方式に変えた。
+ *
+ * @param {Uint8Array} pixels - width*height*4 のRGBA配列（行優先）
+ * @param {number} width
+ * @param {number} height
+ * @param {object} [options]
+ * @param {number[]|null} [options.bgColor] - 背景色を直接指定する（省略時は推定。nullなら切らない）
+ * @param {number} [options.bgTolerance=18] - 背景色との各成分の差がこの値以内なら「背景」（紙の質感のむらを含める）
+ * @param {number} [options.minBgBrightness=220] - 背景色の推定で「明るい」とみなす最小値
  * @param {number} [options.backgroundFraction=0.99] - 行/列内で背景ピクセルがこの割合以上なら「背景の行/列」
  * @param {number} [options.minMarginRatio=0.03] - 全辺の余白がこの割合未満ならトリミングしない
  * @param {number} [options.maxMarginRatio=0.2] - 1辺あたりの最大クロップ率（誤検出時の暴走防止）
@@ -107,15 +148,22 @@ export function uint8ArrayToBase64(bytes) {
  */
 export function _detectCropBox(pixels, width, height, options = {}) {
   const {
-    whiteThreshold     = 245,
+    bgTolerance        = 18,
+    minBgBrightness    = 220,
     backgroundFraction = 0.99,
     minMarginRatio     = 0.03,
     maxMarginRatio     = 0.2,
     paddingRatio       = 0.02,
   } = options;
+  const bgColor = "bgColor" in options
+    ? options.bgColor
+    : _estimateBackgroundColor(pixels, width, height, { minBgBrightness });
+  if (!bgColor) return null; // 背景が明るい色でない（絵が四辺まで描かれている）
 
   function isBg(i) {
-    return pixels[i] >= whiteThreshold && pixels[i + 1] >= whiteThreshold && pixels[i + 2] >= whiteThreshold;
+    return Math.abs(pixels[i] - bgColor[0]) <= bgTolerance &&
+           Math.abs(pixels[i + 1] - bgColor[1]) <= bgTolerance &&
+           Math.abs(pixels[i + 2] - bgColor[2]) <= bgTolerance;
   }
   function isBgRow(y) {
     let bg = 0;
@@ -159,13 +207,26 @@ export function _detectCropBox(pixels, width, height, options = {}) {
 }
 
 /**
+ * autoCropImage()の結果をログ1行にする（Bug#55: 切ったかどうかがログに残らず、効かなかったことに
+ * 気づけなかったため）。runBot()と/generateで共通に使う。
+ * @param {string} prefix - "[bot]"・"[generate]"など
+ * @param {{cropped:boolean, bgColor:number[]|null, box:object|null}} result
+ * @returns {string}
+ */
+export function formatAutoCropLog(prefix, result) {
+  const bg  = result?.bgColor ? result.bgColor.join(",") : "none";
+  const box = result?.box ? [result.box.x1, result.box.y1, result.box.x2, result.box.y2].map(v => v.toFixed(2)).join(",") : "none";
+  return `${prefix} 自動トリミング cropped=${!!result?.cropped} bg=${bg} box=${box}`;
+}
+
+/**
  * 画像（base64）を受け取り、余白を検出して必要ならトリミングする。
  * 失敗時・トリミング不要時は元のimageDataをそのまま返す（cropped: false）。
  * 出力は常にPNG（get_bytes()）に統一する。
  *
  * @param {string} imageData - base64エンコードされた画像
  * @param {object} [deps] - テスト用の依存注入
- * @returns {Promise<{imageData: string, mimeType: string, cropped: boolean}>}
+ * @returns {Promise<{imageData: string, mimeType: string, cropped: boolean, bgColor: number[]|null, box: object|null}>}
  */
 export async function autoCropImage(imageData, deps = {}) {
   const {
@@ -188,9 +249,11 @@ export async function autoCropImage(imageData, deps = {}) {
 
     small = resize(img, sampleSize, sampleSize, SamplingFilter.Nearest);
     const pixels = small.get_raw_pixels();
-    const box = _detectCropBox(pixels, sampleSize, sampleSize);
+    // Bug#55: 背景色と切った範囲をログ用に返す（推定は1回だけ行い_detectCropBoxへ渡す）
+    const bgColor = _estimateBackgroundColor(pixels, sampleSize, sampleSize);
+    const box = _detectCropBox(pixels, sampleSize, sampleSize, { bgColor });
     if (!box) {
-      return { imageData, mimeType: "image/png", cropped: false };
+      return { imageData, mimeType: "image/png", cropped: false, bgColor, box: null };
     }
 
     const x1 = Math.round(box.x1 * fullWidth);
@@ -201,7 +264,7 @@ export async function autoCropImage(imageData, deps = {}) {
     const croppedImg = crop(img, x1, y1, x2, y2);
     try {
       const outBytes = croppedImg.get_bytes();
-      return { imageData: uint8ArrayToBase64(outBytes), mimeType: "image/png", cropped: true };
+      return { imageData: uint8ArrayToBase64(outBytes), mimeType: "image/png", cropped: true, bgColor, box };
     } finally {
       croppedImg.free();
     }

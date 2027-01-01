@@ -15,7 +15,7 @@ import { updateMetaInR2, collectMaterialIds, getRecentThemes } from "../worker/r
 import { parseExpiryDate } from "./audit-suzuri-materials.mjs";
 import { parseSinceMs, buildQueryBody, parseArgs as parseQueryLogArgs } from "./query-worker-logs.mjs";
 import {
-  _detectCropBox, autoCropImage, _setPhotonForTest as _setImageUtilsPhotonForTest,
+  _detectCropBox, _estimateBackgroundColor, autoCropImage, formatAutoCropLog, _setPhotonForTest as _setImageUtilsPhotonForTest,
   _daysInMonth, _buildCalendarWeeks, _buildCalendarOverlayElement,
   _dayColor, compositeMonthlyWallpaper, _setSignatureAssetForTest,
 } from "../worker/image-utils.js";
@@ -1494,25 +1494,82 @@ function makeTestImage(width, height, margins) {
   assert("_detectCropBox: 全面被写体（余白ゼロ）はnull", box === null);
 }
 
+/**
+ * 単色の背景（bg=[r,g,b]）に、上下左右margins分の余白を空けて黒い被写体を置く。
+ * noise>0なら背景の各ピクセルに決定的な±noiseのむら（紙の質感の代わり）を足す。
+ */
+function makeColoredBgImage(width, height, margins, bg, noise = 0) {
+  const { top, bottom, left, right } = margins;
+  const t = Math.round(height * top);
+  const b = height - 1 - Math.round(height * bottom);
+  const l = Math.round(width * left);
+  const r = width - 1 - Math.round(width * right);
+  const pixels = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      const inSubject = x >= l && x <= r && y >= t && y <= b;
+      const d = noise ? (((x * 7 + y * 13) % (2 * noise + 1)) - noise) : 0;
+      for (let k = 0; k < 3; k++) {
+        pixels[i + k] = inSubject ? 0 : Math.max(0, Math.min(255, bg[k] + d));
+      }
+      pixels[i + 3] = 255;
+    }
+  }
+  return pixels;
+}
+
 {
-  // オプション上書き: whiteThresholdを下げると、やや暗いグレーも背景とみなされる
+  // Bug#55: 2027-01-01の投稿と同じクリーム色の背景（約250,249,241・青が245未満）でも余白を検出する
+  const pixels = makeColoredBgImage(64, 64, { top: 0.17, bottom: 0.19, left: 0.16, right: 0.16 }, [250, 249, 241]);
+  const bg = _estimateBackgroundColor(pixels, 64, 64);
+  assert("Bug#55: クリーム色の背景色を四辺から推定する", bg !== null && bg[0] === 250 && bg[1] === 249 && bg[2] === 241);
+  const box = _detectCropBox(pixels, 64, 64);
+  assert("Bug#55: クリーム色の背景でもボックスを返す", box !== null);
+  assert("Bug#55: クリーム色の背景で左右の余白を切る", box.x1 > 0.1 && box.x2 < 0.9);
+  assert("Bug#55: クリーム色の背景で上下の余白を切る", box.y1 > 0.1 && box.y2 < 0.9);
+}
+
+{
+  // Bug#55: 紙の質感のむら（±8）があっても背景とみなす
+  const pixels = makeColoredBgImage(64, 64, { top: 0.15, bottom: 0.15, left: 0.15, right: 0.15 }, [247, 244, 235], 8);
+  const box = _detectCropBox(pixels, 64, 64);
+  assert("Bug#55: 紙の質感のむら（±8）があってもボックスを返す", box !== null && box.x1 > 0.1 && box.y1 > 0.1);
+}
+
+{
+  // Bug#55: 薄いグレー（230）の背景も明るい色として推定し、余白を切る（旧判定の245ではnullだった）
+  const pixels = makeColoredBgImage(64, 64, { top: 0.3, bottom: 0.3, left: 0.3, right: 0.3 }, [230, 230, 230]);
+  assert("Bug#55: 薄いグレー230の背景でもボックスを返す", _detectCropBox(pixels, 64, 64) !== null);
+}
+
+{
+  // Bug#55: 暗い背景（明るい外周が25%未満）は、絵が四辺まで描かれているとみなし切らない
+  const pixels = makeColoredBgImage(64, 64, { top: 0.2, bottom: 0.2, left: 0.2, right: 0.2 }, [120, 90, 60]);
+  assert("Bug#55: 暗い背景は背景色を推定しない", _estimateBackgroundColor(pixels, 64, 64) === null);
+  assert("Bug#55: 暗い背景は切らない（null）", _detectCropBox(pixels, 64, 64) === null);
+}
+
+{
+  // Bug#55: 四辺の多くまで絵が描かれ、上辺だけ白い場合も、明るい外周の中央値（白）で上の余白だけを切る
   const width = 64, height = 64;
   const pixels = new Uint8Array(width * height * 4);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = (y * width + x) * 4;
-      const inSubject = x >= 20 && x <= 43 && y >= 20 && y <= 43;
-      const bg = 230; // やや暗いグレー背景
-      pixels[i] = inSubject ? 0 : bg;
-      pixels[i + 1] = inSubject ? 0 : bg;
-      pixels[i + 2] = inSubject ? 0 : bg;
-      pixels[i + 3] = 255;
+      const white = y < 13; // 上20%だけ白、それ以外は四辺まで絵（濃い色）
+      pixels[i] = white ? 255 : 60; pixels[i + 1] = white ? 255 : 120; pixels[i + 2] = white ? 255 : 80; pixels[i + 3] = 255;
     }
   }
-  const boxDefault = _detectCropBox(pixels, width, height); // whiteThreshold=245ではbgが背景と判定されない
-  assert("_detectCropBox: 閾値245ではグレー230は被写体扱いされnull（境界まで被写体扱い）", boxDefault === null);
-  const boxLowThreshold = _detectCropBox(pixels, width, height, { whiteThreshold: 220 });
-  assert("_detectCropBox: whiteThreshold=220に下げるとグレー背景を検出しボックスを返す", boxLowThreshold !== null);
+  const box = _detectCropBox(pixels, width, height);
+  assert("Bug#55: 上辺だけ白い絵は上だけ切る", box !== null && box.y1 > 0.1 && box.x1 === 0 && box.x2 === 1 && box.y2 === 1);
+}
+
+{
+  // Bug#55: bgColorを指定すると推定を飛ばしてその色で判定する（autoCropImage()のログ用）
+  const pixels = makeColoredBgImage(64, 64, { top: 0.15, bottom: 0.15, left: 0.15, right: 0.15 }, [250, 249, 241]);
+  assert("Bug#55: bgColor指定（実際の背景色）ではボックスを返す", _detectCropBox(pixels, 64, 64, { bgColor: [250, 249, 241] }) !== null);
+  assert("Bug#55: bgColor=nullを指定すると切らない", _detectCropBox(pixels, 64, 64, { bgColor: null }) === null);
 }
 
 // ---------------------------------------------------------------------------
@@ -1564,6 +1621,18 @@ function makeAutoCropDeps(smallPixels, croppedBytes) {
   assert("autoCropImage: small画像をfreeする", freed.small === true);
   assert("autoCropImage: 元画像をfreeする", freed.img === true);
   assert("autoCropImage: crop後画像をfreeする", freed.cropped === true);
+  // Bug#55: ログ用に背景色と切った範囲を返す
+  assert("Bug#55: autoCropImageが推定した背景色を返す", Array.isArray(result.bgColor) && result.bgColor.join(",") === "255,255,255");
+  assert("Bug#55: autoCropImageが切った範囲を返す", result.box !== null && result.box.x1 > 0 && result.box.x2 < 1);
+}
+
+{
+  // Bug#55: クリーム色の背景（2027-01-01と同じ）でもautoCropImageが切る
+  const smallPixels = makeColoredBgImage(64, 64, { top: 0.17, bottom: 0.19, left: 0.16, right: 0.16 }, [250, 249, 241], 4);
+  const { deps } = makeAutoCropDeps(smallPixels, new Uint8Array([9]));
+  const result = await autoCropImage("dGVzdA==", deps);
+  assert("Bug#55: クリーム色の背景でautoCropImageがcropped:true", result.cropped === true);
+  assert("Bug#55: クリーム色の背景色を返す", Array.isArray(result.bgColor) && result.bgColor[2] < 245);
 }
 
 {
@@ -1574,6 +1643,15 @@ function makeAutoCropDeps(smallPixels, croppedBytes) {
   const result = await autoCropImage(original, deps);
   assert("autoCropImage: 余白なしなら cropped:false", result.cropped === false);
   assert("autoCropImage: 元のimageDataがそのまま返る", result.imageData === original);
+  assert("Bug#55: 切らないときboxはnull", result.box === null);
+}
+
+{
+  // Bug#55: 自動トリミングの結果のログ行（bot・/generate共通）
+  const cropped = formatAutoCropLog("[bot]", { cropped: true, bgColor: [250, 249, 241], box: { x1: 0.14, y1: 0.15, x2: 0.861, y2: 0.83 } });
+  assert("Bug#55: ログに切った結果・背景色・範囲が出る", cropped === "[bot] 自動トリミング cropped=true bg=250,249,241 box=0.14,0.15,0.86,0.83");
+  const none = formatAutoCropLog("[generate]", { cropped: false, bgColor: null, box: null });
+  assert("Bug#55: 背景色がないときはbg=none・box=none", none === "[generate] 自動トリミング cropped=false bg=none box=none");
 }
 
 // ---------------------------------------------------------------------------

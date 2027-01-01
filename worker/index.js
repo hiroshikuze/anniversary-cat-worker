@@ -14,7 +14,7 @@ import { saveToR2, getMetaFromR2, getImageFromR2, listExpiredIds, deleteFromR2, 
 import { createSuzuriProducts, deleteSuzuriMaterial, listSuzuriMaterials, isOrphanBackTextureMaterial } from "./suzuri.js";
 import { submitFalJob, getFalResult } from "./fal.js";
 import { fetchWithRetry } from "./http-utils.js";
-import { autoCropImage } from "./image-utils.js";
+import { autoCropImage, formatAutoCropLog } from "./image-utils.js";
 import { getActiveSaleInfo } from "./sale.js";
 import { checkForNewSale } from "./sale-check.js";
 
@@ -2057,6 +2057,7 @@ ${itemsXml}
             // アクセスできず直列化できないため、ctxを渡さず常に同期awaitすることでこの書き込み自体を
             // 単発化し、競合の可能性を下げる（計測フェーズの診断値のため取りこぼしがあっても致命的ではない）
             await _recordAutoCropCpu(performance.now() - tCropStart, env, null);
+            console.log(formatAutoCropLog("[generate]", cropResult));
             if (cropResult.cropped) {
               result = { ...result, imageData: cropResult.imageData, mimeType: cropResult.mimeType };
             }

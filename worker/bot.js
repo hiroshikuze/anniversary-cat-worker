@@ -18,7 +18,7 @@ import { createSuzuriProducts } from "./suzuri.js";
 import { pickFromPool, recordCpuCheckpoint, _deferOrAwait, _recordAutoCropCpu, getSeasonalFlower, getSeasonalFlowerEn, getSeasonalFlowerVisual } from "./index.js";
 import { getActiveSaleInfo } from "./sale.js";
 import { fetchWithRetry } from "./http-utils.js";
-import { autoCropImage, compositeMonthlyWallpaper } from "./image-utils.js";
+import { autoCropImage, compositeMonthlyWallpaper, formatAutoCropLog } from "./image-utils.js";
 import { renderElementToPng, ensureFonts, getFonts } from "./svg-render.js";
 
 // Photonは動的importで遅延ロード（Node.jsテスト環境での.wasmロード失敗を回避）
@@ -1054,6 +1054,7 @@ export async function runBot(env, handleResearch, handleGenerate, ctx = null, de
       try {
         const cropResult = await autoCropImage(generated.imageData);
         await _recordAutoCropCpu(performance.now() - tCropStart, env, null);
+        console.log(formatAutoCropLog(prefix, cropResult));
         if (cropResult.cropped) {
           generated.imageData = cropResult.imageData;
           generated.mimeType  = cropResult.mimeType;
