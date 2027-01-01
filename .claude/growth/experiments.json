@@ -16,7 +16,30 @@
       "owner": "owner",
       "permission": "approval",
       "issue": 233,
-      "status": "running",
+      "status": "succeeded",
+      "result": {
+        "value": 145,
+        "measured_at": "2026-12-21（Bluesky 119＋Mastodon 26。Issue #225の2026-12-21 08:34 JSTの集計。終了日2026-12-18の3日後で、終了日に最も近い集計。終了日の4日前の2026-12-14の集計では144）"
+      },
+      "learning": "フォロワー合計は基準値の計測（2026-11-23）から2026-12-21までに138→145（+7）となり、目標にちょうど届いた。ただし目標との差は0で、14日の集計（144）では未達だった。ブラックフライデーと重なり、プロフィール変更だけの効果とは切り分けられない。プロフィールは戻さず維持する"
+    },
+    {
+      "id": "exp-002",
+      "title": "Bluesky・Mastodonにグッズへの案内を固定投稿する",
+      "hypothesis": "プロフィールを見た人に「絵からグッズを選べる」ことを先に伝えると、サイトでグッズを見る人（suzuri-click）が増える",
+      "metric": "Umamiイベントsuzuri-clickの件数（直近30日。Issue #225の週次の集計）",
+      "baseline": {
+        "value": 0,
+        "measured_at": "2026-12-21（Issue #225の2026-12-21 08:34 JSTの集計。訪問者は30日382人）"
+      },
+      "target": 3,
+      "start": null,
+      "end": null,
+      "duration_days": 28,
+      "owner": "owner",
+      "permission": "approval",
+      "issue": 245,
+      "status": "proposed",
       "result": null,
       "learning": null
     }
